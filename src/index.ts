@@ -20,21 +20,25 @@ const pathToRegexp = (path: string) => {
 };
 
 const precomputePathRegex = (patterns: Array<string | RegExp>) => {
-  return patterns.map(pattern => (pattern instanceof RegExp ? pattern : pathToRegexp(pattern)));
+  return patterns.map(pattern => (pattern instanceof RegExp ? new RegExp(pattern) : pathToRegexp(pattern)));
 };
 
 /**
  * Returns a function that accepts a `NextRequest` object and returns whether the request matches the list of
  * predefined paths that can be passed in as the first argument.
  *
- * You can use glob patterns to match multiple paths or a function to match against the request object.
- * Path patterns and limited regular expressions are supported.
+ * Path patterns and regular expressions are supported.
  * For more information, see: https://www.npmjs.com/package/path-to-regexp/v/6.3.0
  */
 export const createPathMatcher = (paths: PathMatcherParam) => {
   const pathPatterns = [paths || ''].flat().filter(Boolean);
   const matchers = precomputePathRegex(pathPatterns);
-  return (req: NextRequest) => matchers.some(matcher => matcher.test(req.nextUrl.pathname));
+  return (req: NextRequest) =>
+    matchers.some(matcher => {
+      // With the `g` and `y` flags, `test` would otherwise resume from where the previous request stopped
+      matcher.lastIndex = 0;
+      return matcher.test(req.nextUrl.pathname);
+    });
 };
 
 export default createPathMatcher;

@@ -1,5 +1,9 @@
 # next-path-matcher
 
+[![npm](https://img.shields.io/npm/v/next-path-matcher)](https://www.npmjs.com/package/next-path-matcher)
+[![CI](https://github.com/mattiamalonni/next-path-matcher/actions/workflows/ci.yml/badge.svg)](https://github.com/mattiamalonni/next-path-matcher/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/npm/l/next-path-matcher)](LICENSE)
+
 A tiny utility to match Next.js request paths using glob patterns or regular expressions. Built for use with Next.js middleware and API routes, leveraging [`path-to-regexp`](https://github.com/pillarjs/path-to-regexp) for flexible pattern matching.
 
 ## Features
@@ -35,13 +39,24 @@ export function middleware(req: NextRequest) {
 }
 ```
 
+Since Next.js 16 the file is called `proxy.ts` and the function `proxy`; the matcher works the same way.
+
 ### Supported Patterns
 
-- **Glob-like strings**: `/api/(.*)`, `/dashboard(.*)`
+- **Path patterns**: `/api/(.*)`, `/dashboard(.*)`, `/dashboard/:path*`
 - **Regular expressions**: `/^\/user\/[a-zA-Z0-9_-]+$/`
+
+> [!IMPORTANT]
+> `/dashboard(.*)` matches everything that starts with `/dashboard`, including `/dashboard-public`. To match only `/dashboard` and the paths below it, use `/dashboard/:path*`.
+
+Path patterns ignore case and an optional trailing slash. Regular expressions are used as they are.
 
 See [`path-to-regexp` documentation](https://github.com/pillarjs/path-to-regexp/tree/6.x) for advanced pattern syntax.
 
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
+
+## License
+
+[MIT](LICENSE)
