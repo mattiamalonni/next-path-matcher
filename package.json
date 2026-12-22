@@ -43,7 +43,7 @@
     "prepublishOnly": "npm run check && npm run build && npm run check:package"
   },
   "dependencies": {
-    "path-to-regexp": "^6.3.0"
+    "path-to-regexp": "^9.0.1"
   },
   "peerDependencies": {
     "next": ">=15"
