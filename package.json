@@ -1,6 +1,6 @@
 {
   "name": "next-path-matcher",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Match Next.js request paths with path patterns or regular expressions, in proxy.ts and middleware.ts",
   "keywords": [
     "nextjs",

@@ -8,10 +8,12 @@ A tiny utility to match Next.js request paths using glob patterns or regular exp
 
 ## Features
 
-- Match Next.js request paths using glob-like patterns or RegExp
-- Supports wildcards and parameterized routes
-- TypeScript support out of the box
-- Simple API for use in middleware or custom logic
+- Paths with parameters and wildcards, in the syntax of the Next.js `matcher` or of the App Router
+- [Exclusions](#supported-patterns), HTTP methods and regular expressions
+- [Parameters](#parameters) of the path
+- [Locales](#options) at the start of the path
+- [Handlers by path](#handlers-by-path), to keep `proxy.ts` tidy
+- Works with any standard `Request`, with TypeScript support out of the box
 
 ## Installation
 
@@ -43,8 +45,17 @@ Since Next.js 16 the file is called `proxy.ts` and the function `proxy`; the mat
 
 ### Supported Patterns
 
-- **Path patterns**: `/api/(.*)`, `/dashboard(.*)`, `/dashboard/:path*`
+- **Paths**: `/users/:id`, `/dashboard/:path*`, `/api/(.*)`
+- **App Router paths**: `/users/[id]`, `/docs/[...slug]`, `/docs/[[...slug]]`
 - **Regular expressions**: `/^\/user\/[a-zA-Z0-9_-]+$/`
+- **Exclusions**: a path that starts with `!`. They win over the other patterns, in any order
+- **Methods**: an object with a `path`, or a list of them, and the `methods` that match
+
+```ts
+const isPrivateRoute = createPathMatcher(['/dashboard/:path*', '!/dashboard/login']);
+const isPublicRoute = createPathMatcher(['!/dashboard/:path*']); // everything else
+const isWrite = createPathMatcher({ path: '/api/:path*', methods: ['POST', 'PUT', 'DELETE'] });
+```
 
 > [!IMPORTANT]
 > `/dashboard(.*)` matches everything that starts with `/dashboard`, including `/dashboard-public`. To match only `/dashboard` and the paths below it, use `/dashboard/:path*`.
@@ -52,6 +63,60 @@ Since Next.js 16 the file is called `proxy.ts` and the function `proxy`; the mat
 Path patterns ignore case and an optional trailing slash. Regular expressions are used as they are.
 
 The syntax is the same as in the `matcher` of Next.js, which uses version 6 of `path-to-regexp`. See its [documentation](https://github.com/pillarjs/path-to-regexp/tree/6.x) for the details.
+
+### Parameters
+
+`match` returns the details of the first pattern that matches, or `null`:
+
+```ts
+const userRoute = createPathMatcher('/users/[id]');
+
+userRoute.match(req); // { path: '/users/42', params: { id: '42' } }
+```
+
+Regular expressions return their named groups.
+
+### Options
+
+```ts
+const isPrivateRoute = createPathMatcher('/dashboard/:path*', { locales: ['en', 'it'] });
+
+isPrivateRoute('/dashboard'); // true
+isPrivateRoute('/it/dashboard'); // true
+```
+
+| Option      | Default | Description                                                                                                                |
+| ----------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `locales`   | `[]`    | Locales that can come before the path. `match` returns the one it finds in `locale`                                        |
+| `basePath`  | `''`    | The `basePath` of Next.js, needed only to match a standard `Request` or a `URL`: the path of a `NextRequest` is without it |
+| `sensitive` | `false` | Whether paths are case sensitive                                                                                           |
+
+### Handlers by Path
+
+Next.js allows only one `proxy.ts` file. `createPathHandler` splits it by path:
+
+```ts
+import { createPathHandler } from 'next-path-matcher';
+import { NextResponse, type NextRequest } from 'next/server';
+
+export const proxy = createPathHandler<NextRequest>([
+  ['/:path*', (req) => console.log(req.method, req.nextUrl.pathname)],
+  [
+    ['/dashboard/:path*', '!/dashboard/login'],
+    (req) => {
+      if (!req.cookies.has('session')) {
+        return NextResponse.redirect(new URL('/dashboard/login', req.url));
+      }
+    },
+  ],
+  [
+    '/blog/:slug',
+    (req, { params }) => NextResponse.rewrite(new URL(`/posts/${params.slug}`, req.url)),
+  ],
+]);
+```
+
+The handlers that match run in order, until one returns a response. If none does, the request goes on as usual. The options are the second argument.
 
 ### Other Requests
 
