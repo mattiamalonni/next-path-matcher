@@ -51,7 +51,17 @@ Since Next.js 16 the file is called `proxy.ts` and the function `proxy`; the mat
 
 Path patterns ignore case and an optional trailing slash. Regular expressions are used as they are.
 
-See [`path-to-regexp` documentation](https://github.com/pillarjs/path-to-regexp/tree/6.x) for advanced pattern syntax.
+The syntax is the same as in the `matcher` of Next.js, which uses version 6 of `path-to-regexp`. See its [documentation](https://github.com/pillarjs/path-to-regexp/tree/6.x) for the details.
+
+### Other Requests
+
+The matcher also accepts any standard `Request`, a `URL` or a path, so you can use it outside of Next.js:
+
+```ts
+isPrivateRoute(new Request('https://example.com/dashboard'));
+isPrivateRoute(new URL('https://example.com/dashboard'));
+isPrivateRoute('/dashboard');
+```
 
 ## Contributing
 

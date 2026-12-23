@@ -1,9 +1,8 @@
-import type { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 
-import { createPathMatcher } from '../src';
+import { createPathMatcher } from '../src/index.ts';
 
-const request = (pathname: string) => ({ nextUrl: { pathname } }) as NextRequest;
+const request = (pathname: string) => ({ nextUrl: { pathname } });
 
 describe('createPathMatcher', () => {
   it('matches exact paths', () => {
@@ -27,7 +26,7 @@ describe('createPathMatcher', () => {
     expect(matches(request('/dashboard-public'))).toBe(false);
   });
 
-  it.each(['g', 'y', 'gy'])('gives the same result on every request with the %s flag', flags => {
+  it.each(['g', 'y', 'gy'])('gives the same result on every request with the %s flag', (flags) => {
     const matches = createPathMatcher(new RegExp('^/admin', flags));
     expect([1, 2, 3].map(() => matches(request('/admin')))).toEqual([true, true, true]);
   });
@@ -47,5 +46,25 @@ describe('createPathMatcher', () => {
 
   it('explains invalid patterns', () => {
     expect(() => createPathMatcher('/a(')).toThrow('Invalid path: /a(');
+  });
+});
+
+describe('sources', () => {
+  const matches = createPathMatcher('/dashboard/:path*');
+
+  it('reads the path from requests, URLs and strings', () => {
+    expect(matches(new Request('https://example.com/dashboard/a?b=1#c'))).toBe(true);
+    expect(matches(new Request('https://example.com/about?next=/dashboard'))).toBe(false);
+    expect(matches(new URL('https://example.com/dashboard?a'))).toBe(true);
+    expect(matches('/dashboard?a=1')).toBe(true);
+    expect(matches('/dashboard#a')).toBe(true);
+    expect(matches('/about?next=/dashboard')).toBe(false);
+  });
+
+  it('prefers the path of Next.js, which has no base path', () => {
+    const source = Object.assign(new Request('https://example.com/docs/dashboard'), {
+      nextUrl: { pathname: '/dashboard' },
+    });
+    expect(matches(source)).toBe(true);
   });
 });

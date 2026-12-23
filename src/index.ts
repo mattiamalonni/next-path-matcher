@@ -1,44 +1,51 @@
-import { type NextRequest } from 'next/server';
+import { pathToRegexp } from 'path-to-regexp';
 
-import { pathToRegexp as pathToRegexpBase } from 'path-to-regexp';
+/** A path such as "/users/:id" or "/dashboard(.*)", or a regular expression. */
+export type PathPattern = string | RegExp;
 
-type Autocomplete<U extends T, T = string> = U | (T & Record<never, never>);
+/** What to read the path from: a `NextRequest`, any standard `Request`, a `URL` or a path. */
+export type PathSource = { nextUrl: { pathname: string } } | Request | URL | string;
 
-type WithPathPatternWildcard<T = string> = `${T & string}(.*)`;
-type PathPattern = Autocomplete<WithPathPatternWildcard>;
+export type PathMatcher = (source: PathSource) => boolean;
 
-type PathMatcherParam = Array<RegExp | PathPattern> | RegExp | PathPattern;
+function toRegExp(pattern: PathPattern): RegExp {
+  // The copy keeps `lastIndex` separate from the original
+  if (pattern instanceof RegExp) return new RegExp(pattern);
 
-const pathToRegexp = (path: string) => {
   try {
-    return pathToRegexpBase(path);
-  } catch (e) {
+    return pathToRegexp(pattern);
+  } catch (error) {
     throw new Error(
-      `Invalid path: ${path}.\nConsult the documentation of path-to-regexp here: https://github.com/pillarjs/path-to-regexp/tree/6.x\n${(e as Error).message}`,
+      `Invalid path: ${pattern}.\nConsult the documentation of path-to-regexp here: https://github.com/pillarjs/path-to-regexp/tree/6.x\n${(error as Error).message}`,
+      { cause: error },
     );
   }
-};
+}
 
-const precomputePathRegex = (patterns: Array<string | RegExp>) => {
-  return patterns.map(pattern => (pattern instanceof RegExp ? new RegExp(pattern) : pathToRegexp(pattern)));
-};
+function getPathname(source: PathSource): string {
+  if (typeof source === 'string') return source.replace(/[?#].*$/s, '');
+  // Next.js removes the base path and the locale from this one, so it comes before `url`
+  if ('nextUrl' in source) return source.nextUrl.pathname;
+  return 'pathname' in source ? source.pathname : new URL(source.url).pathname;
+}
 
 /**
- * Returns a function that accepts a `NextRequest` object and returns whether the request matches the list of
- * predefined paths that can be passed in as the first argument.
+ * Creates a function that tells whether a request matches at least one of the patterns.
  *
- * Path patterns and regular expressions are supported.
- * For more information, see: https://www.npmjs.com/package/path-to-regexp/v/6.3.0
+ * Paths use the same syntax as the `matcher` of Next.js, which is the one of path-to-regexp 6:
+ * https://github.com/pillarjs/path-to-regexp/tree/6.x
  */
-export const createPathMatcher = (paths: PathMatcherParam) => {
-  const pathPatterns = [paths || ''].flat().filter(Boolean);
-  const matchers = precomputePathRegex(pathPatterns);
-  return (req: NextRequest) =>
-    matchers.some(matcher => {
-      // With the `g` and `y` flags, `test` would otherwise resume from where the previous request stopped
+export function createPathMatcher(patterns: PathPattern | readonly PathPattern[]): PathMatcher {
+  const matchers = [patterns].flat().filter(Boolean).map(toRegExp);
+
+  return (source) => {
+    const pathname = getPathname(source);
+    return matchers.some((matcher) => {
+      // With the `g` and `y` flags, `test` would otherwise resume from where the last one stopped
       matcher.lastIndex = 0;
-      return matcher.test(req.nextUrl.pathname);
+      return matcher.test(pathname);
     });
-};
+  };
+}
 
 export default createPathMatcher;
