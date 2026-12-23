@@ -1,3 +1,4 @@
+import type { ParamsOf } from './params.ts';
 import { parsePattern } from './pattern.ts';
 import type {
   PathMatch,
@@ -19,7 +20,10 @@ function removePrefix(path: string, prefix: string): string | undefined {
 
 /** Returns undefined when the path is outside of the base path. */
 function getPath(source: PathSource, basePath: string): string | undefined {
-  if (typeof source === 'string') return source.replace(/[?#].*$/s, '');
+  if (typeof source === 'string') {
+    if (/^https?:\/\//i.test(source)) return getPath(new URL(source), basePath);
+    return source.replace(/[?#].*$/s, '');
+  }
   // Next.js removes the base path and the locale from this one, so it comes before `url`
   if ('nextUrl' in source) return source.nextUrl.pathname;
   const { pathname } = 'pathname' in source ? source : new URL(source.url);
@@ -35,10 +39,10 @@ const getMethod = (source: PathSource): string | undefined =>
  * Paths use the same syntax as the `matcher` of Next.js, which is the one of path-to-regexp 6:
  * https://github.com/pillarjs/path-to-regexp/tree/6.x
  */
-export function createPathMatcher(
-  patterns: PathPatterns,
+export function createPathMatcher<const Patterns extends PathPatterns>(
+  patterns: Patterns,
   { locales = [], basePath = '', sensitive = false }: PathMatcherOptions = {},
-): PathMatcher {
+): PathMatcher<ParamsOf<Patterns>> {
   const parsed = ([patterns].flat() as PathPattern[])
     .filter(Boolean)
     .flatMap((pattern) => parsePattern(pattern, sensitive));
@@ -61,8 +65,10 @@ export function createPathMatcher(
     const target = readPath(source);
     if (!target) return undefined;
     const method = getMethod(source);
-    const matches = ({ methods, test }: (typeof parsed)[number]) =>
-      (!methods || (method !== undefined && methods.has(method))) && test(target.path);
+    const matches = ({ methods, test, testConditions }: (typeof parsed)[number]) =>
+      (!methods || (method !== undefined && methods.has(method))) &&
+      test(target.path) &&
+      (!testConditions || testConditions(source));
 
     if (exclusions.some(matches)) return undefined;
     const pattern = inclusions.find(matches);
@@ -71,7 +77,9 @@ export function createPathMatcher(
     return { target, pattern };
   };
 
-  const match = <Params extends PathParams>(source: PathSource): PathMatch<Params> | null => {
+  const match = <Params extends PathParams = ParamsOf<Patterns>>(
+    source: PathSource,
+  ): PathMatch<Params> | null => {
     const found = find(source);
     if (!found) return null;
     const { target, pattern } = found;

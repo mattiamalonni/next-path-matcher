@@ -1,11 +1,14 @@
 import { pathToRegexp, regexpToFunction, type Key } from 'path-to-regexp';
 
+import { createConditionTest, type ConditionTest } from './conditions.ts';
 import type { PathParams, PathPattern } from './types.ts';
 
 export interface Pattern {
   isExclusion: boolean;
   /** In uppercase. Undefined when every method matches. */
   methods: ReadonlySet<string> | undefined;
+  /** Undefined when there are no conditions. */
+  testConditions: ConditionTest | undefined;
   test: (path: string) => boolean;
   getParams: (path: string) => PathParams;
 }
@@ -42,7 +45,8 @@ function parseRegExp(regExp: RegExp): Pick<Pattern, 'test' | 'getParams'> {
   };
 }
 
-function parsePath(path: string, sensitive: boolean): Pick<Pattern, 'test' | 'getParams'> {
+/** Replaces the syntax of the App Router with the one of path-to-regexp. */
+export function toPathToRegexp(path: string): { source: string; names: Map<string, string> } {
   // path-to-regexp does not allow dashes in names, so replace them and restore them afterwards
   const names = new Map<string, string>();
   const toParam = (name: string, modifier: string) => {
@@ -58,6 +62,17 @@ function parsePath(path: string, sensitive: boolean): Pick<Pattern, 'test' | 'ge
       return catchAll ? toParam(catchAll, '+') : toParam(single!, '');
     },
   );
+  return { source, names };
+}
+
+export const wrapPathError = (path: string, error: unknown): Error =>
+  new Error(
+    `Invalid path: ${path}.\nConsult the documentation of path-to-regexp here: https://github.com/pillarjs/path-to-regexp/tree/6.x\n${(error as Error).message}`,
+    { cause: error },
+  );
+
+function parsePath(path: string, sensitive: boolean): Pick<Pattern, 'test' | 'getParams'> {
+  const { source, names } = toPathToRegexp(path);
 
   try {
     const keys: Key[] = [];
@@ -73,10 +88,7 @@ function parsePath(path: string, sensitive: boolean): Pick<Pattern, 'test' | 'ge
       },
     };
   } catch (error) {
-    throw new Error(
-      `Invalid path: ${path}.\nConsult the documentation of path-to-regexp here: https://github.com/pillarjs/path-to-regexp/tree/6.x\n${(error as Error).message}`,
-      { cause: error },
-    );
+    throw wrapPathError(path, error);
   }
 }
 
@@ -84,15 +96,25 @@ export function parsePattern(pattern: PathPattern, sensitive: boolean): Pattern[
   if (typeof pattern === 'object' && 'path' in pattern) {
     const methods =
       pattern.methods && new Set(pattern.methods.map((method) => method.toUpperCase()));
+    const testConditions = createConditionTest(pattern.has ?? [], pattern.missing ?? []);
     return [pattern.path].flat().map((path) => {
       const [parsed] = parsePattern(path, sensitive);
-      return Object.assign(parsed!, { methods });
+      return Object.assign(parsed!, { methods, testConditions });
     });
   }
   if (pattern instanceof RegExp) {
-    return [{ isExclusion: false, methods: undefined, ...parseRegExp(pattern) }];
+    return [
+      {
+        isExclusion: false,
+        methods: undefined,
+        testConditions: undefined,
+        ...parseRegExp(pattern),
+      },
+    ];
   }
   const isExclusion = pattern.startsWith('!');
   const path = isExclusion ? pattern.slice(1) : pattern;
-  return [{ isExclusion, methods: undefined, ...parsePath(path, sensitive) }];
+  return [
+    { isExclusion, methods: undefined, testConditions: undefined, ...parsePath(path, sensitive) },
+  ];
 }

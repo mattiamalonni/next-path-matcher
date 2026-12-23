@@ -1,14 +1,26 @@
+/**
+ * Checks something other than the path, as `has` and `missing` do in Next.js. The `value` is a
+ * regular expression for the whole value. Without it, any value is accepted.
+ */
+export type PathCondition =
+  | { type: 'header' | 'cookie' | 'query'; key: string; value?: string }
+  | { type: 'host'; value: string };
+
 export type PathRule = {
   path: string | RegExp | readonly (string | RegExp)[];
   /** The methods that match, in any case. All of them do by default. */
   methods?: readonly string[];
+  /** Conditions that must all be true. */
+  has?: readonly PathCondition[];
+  /** Conditions that must all be false. */
+  missing?: readonly PathCondition[];
 };
 
 /**
  * One of these, where a path that starts with "!" excludes what it matches:
  * - a path such as "/users/:id", "/dashboard/:path*" or "/users/[id]"
  * - a regular expression
- * - an object, to also check the method
+ * - an object, to also check the method, the headers, the cookies, the query or the host
  */
 export type PathPattern = string | RegExp | PathRule;
 
@@ -16,7 +28,12 @@ export type PathPatterns = PathPattern | readonly PathPattern[];
 
 /** What to read the path from: a `NextRequest`, any standard `Request`, a `URL` or a path. */
 export type PathSource =
-  | { nextUrl: { pathname: string }; method?: string }
+  | {
+      nextUrl: { pathname: string };
+      method?: string;
+      url?: string;
+      headers?: { get: (name: string) => string | null };
+    }
   | Request
   | URL
   | string;
@@ -44,9 +61,11 @@ export type PathMatch<Params extends PathParams = PathParams> = {
   locale?: string;
 };
 
-export type PathMatcher = {
+export type PathMatcher<DefaultParams extends PathParams = PathParams> = {
   /** Tells whether at least one of the patterns matches. */
   (source: PathSource): boolean;
   /** Returns the details of the first pattern that matches, or null. */
-  match: <Params extends PathParams = PathParams>(source: PathSource) => PathMatch<Params> | null;
+  match: <Params extends PathParams = DefaultParams>(
+    source: PathSource,
+  ) => PathMatch<Params> | null;
 };

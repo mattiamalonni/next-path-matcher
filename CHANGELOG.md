@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0
+
+### Added
+
+- The parameters have the types of the path: `/users/:id` gives `{ id: string }` and `/docs/[[...slug]]` gives `{ slug?: string[] }`. This needs TypeScript 5.0 or later.
+- `createPathRoute`, which gives the same types to the handlers of `createPathHandler`.
+- `buildPath`, which writes a path from its parameters, with the locale and the base path.
+- `has` and `missing` conditions on headers, cookies, query and host, as in the `matcher` of Next.js.
+- The matcher also accepts a whole URL as a text.
+
 ## 1.2.0
 
 ### Added
